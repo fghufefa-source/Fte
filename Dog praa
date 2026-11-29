@@ -1,0 +1,82 @@
+-- Server Script : Build A Bank Main System
+local DataStoreService = game:GetService("DataStoreService")
+local PathfindingService = game:GetService("PathfindingService")
+local Players = game:GetService("Players")
+
+local PlayerDataStore = DataStoreService:GetDataStore("BuildABankDataV1")
+
+-- ตัวแปรหลัก
+local PlotData = {} -- [PlotId] = {OwnerUserId = nil, Buildings = {}, Level = 1, Money = 0, Supply = 100}
+local PlotList = {
+    [1] = {PlotPart = workspace.Plots.Plot1, Claimed = false},
+    [2] = {PlotPart = workspace.Plots.Plot2, Claimed = false}
+}
+
+-- ฟังก์ชันเซฟโหลดข้อมูลผู้เล่น
+local function SavePlayerData(userId, dataTable)
+    local success, err = pcall(function()
+        PlayerDataStore:SetAsync(tostring(userId), dataTable)
+    end)
+    if not success then
+        warn("เซฟข้อมูลล้มเหลว : "..err)
+    end
+end
+
+local function LoadPlayerData(userId)
+    local success, data = pcall(function()
+        return PlayerDataStore:GetAsync(tostring(userId))
+    end)
+    if success and data then
+        return data
+    else
+        return {Money = 5000, Level = 1, PlacedObjects = {}}
+    end
+end
+
+-- ระบบจับจองพื้นที่
+local function ClaimPlot(plotId, player)
+    if PlotList[plotId].Claimed == false then
+        PlotList[plotId].Claimed = true
+        PlotData[plotId] = {
+            OwnerUserId = player.UserId,
+            Buildings = {},
+            Level = 1,
+            Money = 5000,
+            Supply = 100
+        }
+        print(player.Name.." ได้จับจองพื้นที่หมายเลข "..plotId)
+    end
+end
+
+-- รีเซ็ตพื้นที่เมื่อเจ้าของออกจากเกม
+local function ResetPlot(plotId)
+    PlotList[plotId].Claimed = false
+    PlotData[plotId] = nil
+    print("พื้นที่หมายเลข "..plotId.." ได้รับการรีเซ็ตเรียบร้อย")
+end
+
+Players.PlayerAdded:Connect(function(player)
+    local loadedData = LoadPlayerData(player.UserId)
+    -- ตัวอย่างการค้นหาพื้นที่ว่างให้ผู้เล่นจับจอง
+    for id, plotInfo in pairs(PlotList) do
+        if plotInfo.Claimed == false then
+            ClaimPlot(id, player)
+            break
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    for plotId, plotInfo in pairs(PlotData) do
+        if plotInfo.OwnerUserId == player.UserId then
+            SavePlayerData(player.UserId, {
+                Money = plotInfo.Money,
+                Level = plotInfo.Level,
+                PlacedObjects = plotInfo.Buildings
+            })
+            ResetPlot(plotId)
+        end
+    end
+end)
+
+print("✅ ระบบหลัก Build A Bank ทำงานแล้ว")
